@@ -35,7 +35,14 @@
   .ok { background: #e6f4ea; color: var(--ok); }
   .bad { background: #fce8e6; color: var(--bad); }
   .warn { background: #fef7e0; color: #8a5300; }
-  #reader { width: 100%; margin-top: 8px; }
+  #reader { width: 100%; }
+  #readerwrap { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; background: #000; min-height: 120px; }
+  #ovl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; color: #fff; z-index: 3; padding: 12px; line-height: 1.35; }
+  #ovl.wait { background: rgba(242,153,0,.88); }
+  #ovl.ok { background: rgba(30,142,62,.85); }
+  #ovl.bad { background: rgba(217,48,37,.9); }
+  #scanres, #plog { overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-gutter: stable; }
+  #scanres div, #plog div { margin-top: 6px; padding: 6px 10px; }
   .hide { display: none !important; }
   h3 { margin: 0 0 8px; font-size: 16px; }
   .big { font-size: 22px; font-weight: 700; }
@@ -136,8 +143,9 @@
 
   <div class="card hide" id="scanbox">
     <div class="row"><b id="scantitle">สแกน</b><button class="btn sec" style="flex:0 0 80px;margin:0" id="scanstop">ปิด</button></div>
-    <div class="log" id="scanres"><div class="muted">เล็งกล้องไปที่ QR ห่างประมาณ 10–15 ซม.</div></div>
-    <div id="reader"></div>
+    <div id="readerwrap"><div id="reader"></div><div id="ovl" class="hide"></div></div>
+    <div class="muted" style="margin-top:6px">ถือห่าง QR ประมาณ 10–15 ซม. · รายการล่าสุดอยู่บนสุด (เลื่อนดูรายการก่อนหน้า)</div>
+    <div class="log" id="scanres"></div>
     <label class="btn sec" style="text-align:center">ถ่ายรูป QR แทน (ถ้ากล้องสดใช้ไม่ได้)
       <input type="file" accept="image/*" capture="environment" id="scanfile" class="hide">
     </label>
@@ -191,7 +199,7 @@ function doLogin() {
   }).catch(function (e) { PIN = ''; $('pinlog').innerHTML = '<div class="bad">' + esc(e.message) + '</div>'; })
     .then(function () { $('pinbtn').disabled = false; });
 }
-function log(el, cls, html) { var d = document.createElement('div'); d.className = cls; d.innerHTML = html; $(el).prepend(d); }
+function log(el, cls, html) { var d = document.createElement('div'); d.className = cls; d.innerHTML = html; $(el).prepend(d); if (el === 'plog') fit3($(el)); }
 var AC = null;
 function beep(good) {
   try {
@@ -326,14 +334,24 @@ $('pclose').onclick = function () { $('printcard').classList.add('hide'); };
 
 /* ---------- scanner ---------- */
 var QRCFG = { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
-function flash(cls, html) { $('scanres').innerHTML = '<div class="' + cls + '">' + html + '</div>'; }
+var busy = false, ovlT = null;
+function overlay(cls, html, ms) {
+  var o = $('ovl'); clearTimeout(ovlT); o.className = cls; o.innerHTML = '<div>' + (html || '') + '</div>';
+  if (ms) ovlT = setTimeout(function () { o.className = 'hide'; }, ms);
+}
+function fit3(el) {
+  var c = el.children, h = 0;
+  for (var i = 0; i < Math.min(3, c.length); i++) h += c[i].offsetHeight + 6;
+  el.style.maxHeight = (h + 2) + 'px'; el.style.overflowY = 'auto'; el.scrollTop = 0;
+}
+function addRes(cls, html) { var d = document.createElement('div'); d.className = cls; d.innerHTML = html; $('scanres').prepend(d); fit3($('scanres')); return d; }
 function startScan(title, onCode) {
   stopScan();
   mode = onCode;
   $('scantitle').textContent = title;
   $('scanbox').classList.remove('hide');
   $('scanbox').scrollIntoView({ behavior: 'smooth' });
-  flash('muted', 'เล็งกล้องไปที่ QR ห่างประมาณ 10–15 ซม.');
+  busy = false; overlay('hide');
   scanner = new Html5Qrcode('reader', QRCFG);
   scanner.start({ facingMode: 'environment' }, {
     fps: 15,
@@ -349,9 +367,9 @@ function stopScan() {
 function gotCode(text) {
   text = String(text).trim();
   var now = Date.now();
+  if (busy) return;
   if (text === lastCode && now - lastAt < 2500) return;
   lastCode = text; lastAt = now;
-  flash('warn', 'อ่านได้ <b>' + esc(text) + '</b> กำลังบันทึก…');
   if (mode) mode(text);
 }
 $('scanstop').onclick = stopScan;
@@ -368,20 +386,31 @@ function fileScanner() {
 
 /* ---------- pack ---------- */
 function packOne(id) {
+  id = String(id).trim().toUpperCase();
+  busy = true;
+  if (navigator.vibrate) navigator.vibrate(30);
+  overlay('wait', '⏳ กำลังบันทึก ' + esc(id) + '<br><span style="font-size:15px;font-weight:400">รอสักครู่ อย่าเพิ่งสแกนชิ้นถัดไป</span>');
+  var item = addRes('warn', '⏳ ' + esc(id) + ' · กำลังบันทึก…');
   run('packUnit', id, '').then(function (r) {
     var m;
     if (r.status === 'ok') { packed++; $('pcount').textContent = packed + ' ชิ้น'; $('scantitle').textContent = 'สแกนออก · ' + packed + ' ชิ้น'; beep(true); m = ['ok', '✓ ' + esc(r.id) + ' · ' + esc(r.label)]; }
     else if (r.status === 'dup') { beep(false); m = ['bad', '✗ ซ้ำ! ' + esc(r.id) + ' ถูกสแกนออกไปแล้ว (' + esc(r.at) + (r.order ? ' · ออเดอร์ ' + esc(r.order) : '') + ')<br>' + esc(r.label)]; }
     else { beep(false); m = ['bad', '✗ ไม่พบรหัส ' + esc(r.id)]; }
-    flash(m[0], m[1]); log('plog', m[0], m[1]);
-  }).catch(function (e) { beep(false); flash('bad', esc(e.message)); log('plog', 'bad', esc(e.message)); });
+    item.className = m[0]; item.innerHTML = m[1]; fit3($('scanres')); log('plog', m[0], m[1]);
+    if (m[0] === 'ok') overlay('ok', '✓ บันทึกแล้ว<br><span style="font-size:15px;font-weight:400">สแกนชิ้นถัดไปได้</span>', 700);
+    else overlay('bad', m[1], 2000);
+  }).catch(function (e) {
+    beep(false); item.className = 'bad'; item.innerHTML = '✗ ' + esc(id) + ' · ' + esc(e.message); fit3($('scanres')); log('plog', 'bad', esc(e.message));
+    overlay('bad', '✗ บันทึกไม่สำเร็จ<br><span style="font-size:15px;font-weight:400">' + esc(e.message) + '<br>สแกนชิ้นนี้ใหม่อีกครั้ง</span>', 2500);
+    lastCode = '';
+  }).then(function () { setTimeout(function () { busy = false; }, 500); });
 }
 $('pstart').onclick = function () { startScan('สแกนออก · ' + packed + ' ชิ้น', packOne); };
 $('pman').onkeydown = function (e) { if (e.key === 'Enter' && this.value.trim()) { packOne(this.value.trim()); this.value = ''; } };
 $('pdone').onclick = function () {
   stopScan();
   if (packed) log('plog', 'warn', '— รอบนี้รวม ' + packed + ' ชิ้น —');
-  packed = 0; $('pcount').textContent = '0 ชิ้น';
+  packed = 0; $('pcount').textContent = '0 ชิ้น'; $('scanres').innerHTML = '';
 };
 
 /* ---------- check / return ---------- */
