@@ -5,11 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>สต็อก QR</title>
 <meta name="theme-color" content="#1f4e78">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="สต็อก QR">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   :root { --c:#1f4e78; --ok:#1e8e3e; --bad:#d93025; --warn:#f29900; }
   * { box-sizing: border-box; }
@@ -87,15 +86,7 @@
     </div>
     <div class="card">
       <h3>2. จำนวนที่รับเข้า</h3>
-      <div class="row">
-        <input id="qty" type="number" min="1" max="500" value="1" inputmode="numeric">
-        <select id="per">
-          <option value="12">12 ดวง / แผ่น A6 (QR 22 มม.)</option>
-          <option value="20" selected>20 ดวง / แผ่น (QR 17 มม.)</option>
-          <option value="35">35 ดวง / แผ่น (QR 12 มม.)</option>
-          <option value="48">48 ดวง / แผ่น (QR 10 มม.)</option>
-        </select>
-      </div>
+      <input id="qty" type="number" min="1" max="500" value="1" inputmode="numeric">
       <input id="note" placeholder="หมายเหตุ (ไม่บังคับ) เช่น ล็อตจากซัพฯ" style="margin-top:8px">
       <button class="btn" id="mk" disabled>สร้าง QR</button>
       <div class="log" id="inlog"></div>
@@ -153,9 +144,13 @@
 
   <div class="card hide" id="printcard">
     <div class="row"><b>ฉลากพร้อมพิมพ์</b><button class="btn sec" style="flex:0 0 80px;margin:0" id="pclose">ปิด</button></div>
-    <button class="btn" id="doprint">พิมพ์ (กระดาษ A6)</button>
-    <button class="btn sec" id="doprint2">เปิดหน้าพิมพ์ในแท็บใหม่</button>
-    <div class="muted">ตอนสั่งพิมพ์: เลือกขนาดกระดาษ A6 (105×148 มม.), ขอบ = ไม่มี, สเกล 100%</div>
+    <select id="per" style="margin-top:10px">
+      <option value="35">35 ดวง / แผ่น A6 (QR 12 มม.)</option>
+      <option value="48">48 ดวง / แผ่น A6 (QR 10 มม.)</option>
+    </select>
+    <button class="btn" id="doprint">พิมพ์ (เปิดไฟล์ PDF ขนาด A6)</button>
+    <button class="btn sec" id="dopdf">ดาวน์โหลด PDF</button>
+    <div class="muted">ตอนสั่งพิมพ์: กระดาษ A6 (105×148 มม.) · สเกล 100% / ขนาดจริง</div>
     <div id="preview"></div>
   </div>
 </main>
@@ -273,9 +268,9 @@ function qrSVG(text, mm) {
   for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ' + (n + 2) + ' ' + (n + 2) + '" width="' + mm + 'mm" height="' + mm + 'mm" shape-rendering="crispEdges"><rect x="-1" y="-1" width="' + (n + 2) + '" height="' + (n + 2) + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
 }
-var LAYOUT = { 12: [3, 4, 22, 2.6], 20: [4, 5, 17, 2.3], 35: [5, 7, 12, 1.9], 48: [6, 8, 10, 1.6] };
+var LAYOUT = { 35: [5, 7, 12, 1.9], 48: [6, 8, 10, 1.6] };
 function buildPages(labels, per) {
-  var L = LAYOUT[per] || LAYOUT[20], html = '';
+  var L = LAYOUT[per] || LAYOUT[35], html = '';
   for (var i = 0; i < labels.length; i += per) {
     html += '<div class="page" style="grid-template-columns:repeat(' + L[0] + ',1fr);grid-template-rows:repeat(' + L[1] + ',1fr)">';
     labels.slice(i, i + per).forEach(function (x) {
@@ -285,21 +280,49 @@ function buildPages(labels, per) {
   }
   return html;
 }
+var lastLabels = [];
+function perVal() { return LAYOUT[$('per').value] ? Number($('per').value) : 35; }
 function showLabels(labels) {
-  printHTML = buildPages(labels, Number($('per').value));
-  $('print').innerHTML = printHTML;
+  lastLabels = labels;
+  printHTML = buildPages(labels, perVal());
   $('preview').innerHTML = printHTML;
   $('printcard').classList.remove('hide');
   $('printcard').scrollIntoView({ behavior: 'smooth' });
 }
-$('doprint').onclick = function () { window.print(); };
-$('doprint2').onclick = function () {
-  var w = window.open('', '_blank');
-  if (!w) return alert('เบราว์เซอร์บล็อกหน้าต่างใหม่');
-  var css = [].map.call(document.querySelectorAll('style'), function (s) { return s.outerHTML; }).join('');
-  w.document.write('<html><head><meta charset="utf-8">' + css + '<style>#print{display:block}</style></head><body><div id="print">' + printHTML + '</div><script>setTimeout(function(){print()},400)<\/script></body></html>');
-  w.document.close();
+$('per').value = LAYOUT[store('per')] ? store('per') : '35';
+$('per').onchange = function () { store('per', this.value); if (lastLabels.length) showLabels(lastLabels); };
+function makePDF(labels, per) {
+  var L = LAYOUT[per] || LAYOUT[35], cols = L[0], rows = L[1], W = 105, H = 148, cw = W / cols, ch = H / rows;
+  var doc = new jspdf.jsPDF({ unit: 'mm', format: [W, H], orientation: 'portrait' });
+  function grid() {
+    doc.setDrawColor(190); doc.setLineWidth(0.15); doc.setLineDashPattern([0.8, 0.8], 0);
+    for (var c = 1; c < cols; c++) doc.line(c * cw, 0, c * cw, H);
+    for (var r = 1; r < rows; r++) doc.line(0, r * ch, W, r * ch);
+  }
+  grid();
+  labels.forEach(function (x, i) {
+    var k = i % per;
+    if (i > 0 && k === 0) { doc.addPage([W, H], 'portrait'); grid(); }
+    var c = k % cols, r = Math.floor(k / cols);
+    var qr = qrcode(0, 'M'); qr.addData(x.id); qr.make();
+    var n = qr.getModuleCount(), m = L[2] / n;
+    var x0 = c * cw + (cw - L[2]) / 2, y0 = r * ch + (ch - L[2] - L[3] - 0.8) / 2;
+    doc.setFillColor(0, 0, 0);
+    for (var rr = 0; rr < n; rr++) for (var cc = 0; cc < n; cc++) if (qr.isDark(rr, cc)) doc.rect(x0 + cc * m, y0 + rr * m, m + 0.02, m + 0.02, 'F');
+    doc.setFont('courier', 'bold'); doc.setFontSize(L[3] * 2.835); doc.setTextColor(0);
+    doc.text(x.id, c * cw + cw / 2, y0 + L[2] + 0.6 + L[3] * 0.75, { align: 'center' });
+  });
+  return doc;
+}
+function pdfName() { return 'qr-' + (lastLabels[0] ? lastLabels[0].id : '') + (lastLabels.length > 1 ? '-' + lastLabels[lastLabels.length - 1].id : '') + '.pdf'; }
+$('doprint').onclick = function () {
+  if (!lastLabels.length) return;
+  var doc = makePDF(lastLabels, perVal());
+  var w = null;
+  try { w = window.open(doc.output('bloburl'), '_blank'); } catch (e) {}
+  if (!w) doc.save(pdfName());
 };
+$('dopdf').onclick = function () { if (lastLabels.length) makePDF(lastLabels, perVal()).save(pdfName()); };
 $('pclose').onclick = function () { $('printcard').classList.add('hide'); };
 
 /* ---------- scanner ---------- */
