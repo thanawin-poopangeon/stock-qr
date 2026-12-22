@@ -176,9 +176,11 @@ function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function run(fn) {
   var args = [].slice.call(arguments, 1);
-  return fetch(API, { method: 'POST', body: JSON.stringify({ pin: PIN, fn: fn, args: args }) })
-    .then(function (r) { return r.json(); }, function () { throw new Error('เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต'); })
-    .then(function (j) {
+  return fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow', body: JSON.stringify({ pin: PIN, fn: fn, args: args }) })
+    .then(function (r) { return r.text(); }, function (e) { throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ (' + (e && e.message || e) + ')'); })
+    .then(function (t) {
+      var j;
+      try { j = JSON.parse(t); } catch (e) { throw new Error('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ: ' + String(t).replace(/<[^>]*>/g, ' ').slice(0, 120)); }
       if (!j.ok) { if (/PIN|ล็อก/.test(j.error) && fn !== 'whoami') showLogin(j.error); throw new Error(j.error); }
       return j.data;
     });
