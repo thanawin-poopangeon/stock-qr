@@ -68,8 +68,8 @@
   </div>
 </div>
 <nav>
-  <button data-t="in" class="on">รับเข้า</button>
-  <button data-t="pack">แพ็ค</button>
+  <button data-t="pack" class="on">สแกนออก</button>
+  <button data-t="in">รับเข้า</button>
   <button data-t="check">ตรวจ/คืน</button>
   <button data-t="reprint">พิมพ์ซ้ำ</button>
   <button data-t="log">ประวัติ</button>
@@ -77,7 +77,7 @@
 
 <main>
   <!-- รับเข้า -->
-  <section id="t-in">
+  <section id="t-in" class="hide">
     <div class="card">
       <h3>1. เลือกสินค้า</h3>
       <input id="q" placeholder="ค้นหาชื่อ / SKU / ตัวเลือก" autocomplete="off">
@@ -103,18 +103,13 @@
   </section>
 
   <!-- แพ็ค -->
-  <section id="t-pack" class="hide">
+  <section id="t-pack">
     <div class="card">
-      <h3>1. เลขออเดอร์</h3>
-      <div class="row"><input id="ord" placeholder="สแกนใบปะหน้า หรือพิมพ์เลขออเดอร์"><button class="btn sec" style="flex:0 0 90px;margin:0" id="ordscan">สแกน</button></div>
-      <div class="muted">ขายหน้าร้าน ให้พิมพ์ว่า หน้าร้าน</div>
-    </div>
-    <div class="card">
-      <h3>2. สแกน QR สินค้าทุกชิ้นที่ใส่กล่อง</h3>
+      <h3>สแกน QR สินค้าที่ส่งออก</h3>
       <div class="big" id="pcount">0 ชิ้น</div>
-      <input id="pman" placeholder="หรือพิมพ์รหัสชิ้น แล้วกด Enter">
       <button class="btn" id="pstart">เปิดกล้องสแกน</button>
-      <button class="btn sec" id="pdone">จบออเดอร์นี้</button>
+      <input id="pman" placeholder="หรือพิมพ์รหัสชิ้น แล้วกด Enter" style="margin-top:10px">
+      <button class="btn sec" id="pdone">เริ่มนับใหม่</button>
       <div class="log" id="plog"></div>
     </div>
   </section>
@@ -342,24 +337,19 @@ function fileScanner() {
 }
 
 /* ---------- pack ---------- */
-$('ordscan').onclick = function () {
-  startScan('สแกนเลขออเดอร์', function (t) { $('ord').value = t; beep(true); stopScan(); });
-};
 function packOne(id) {
-  var ord = $('ord').value.trim();
-  if (!ord) { beep(false); return alert('ใส่เลขออเดอร์ก่อน'); }
-  run('packUnit', id, ord).then(function (r) {
+  run('packUnit', id, '').then(function (r) {
     if (r.status === 'ok') { packed++; $('pcount').textContent = packed + ' ชิ้น'; beep(true); log('plog', 'ok', '✓ ' + esc(r.id) + ' · ' + esc(r.label)); }
-    else if (r.status === 'dup') { beep(false); log('plog', 'bad', '✗ ซ้ำ! ' + esc(r.id) + ' ออกไปแล้วกับออเดอร์ ' + esc(r.order) + ' (' + esc(r.at) + ')<br>' + esc(r.label)); }
+    else if (r.status === 'dup') { beep(false); log('plog', 'bad', '✗ ซ้ำ! ' + esc(r.id) + ' ถูกสแกนออกไปแล้ว (' + esc(r.at) + (r.order ? ' · ออเดอร์ ' + esc(r.order) : '') + ')<br>' + esc(r.label)); }
     else { beep(false); log('plog', 'bad', '✗ ไม่พบรหัส ' + esc(r.id)); }
   }).catch(function (e) { beep(false); log('plog', 'bad', esc(e.message)); });
 }
-$('pstart').onclick = function () { startScan('สแกนสินค้า → ' + ($('ord').value || '?'), packOne); };
+$('pstart').onclick = function () { startScan('สแกนสินค้าออก', packOne); };
 $('pman').onkeydown = function (e) { if (e.key === 'Enter' && this.value.trim()) { packOne(this.value.trim()); this.value = ''; } };
 $('pdone').onclick = function () {
   stopScan();
-  if (packed) log('plog', 'warn', '— จบออเดอร์ ' + esc($('ord').value) + ' รวม ' + packed + ' ชิ้น —');
-  packed = 0; $('pcount').textContent = '0 ชิ้น'; $('ord').value = ''; $('ord').focus();
+  if (packed) log('plog', 'warn', '— รอบนี้รวม ' + packed + ' ชิ้น —');
+  packed = 0; $('pcount').textContent = '0 ชิ้น';
 };
 
 /* ---------- check / return ---------- */
