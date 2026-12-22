@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>สต็อก QR</title>
+<meta name="theme-color" content="#1f4e78">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="สต็อก QR">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root { --c:#1f4e78; --ok:#1e8e3e; --bad:#d93025; --warn:#f29900; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #f4f6f8; color: #202124; }
+  header { background: var(--c); color: #fff; padding: 10px 14px; font-weight: 600; }
+  nav { display: flex; background: #fff; border-bottom: 1px solid #ddd; position: sticky; top: 0; z-index: 5; }
+  nav button { flex: 1; padding: 12px 2px; border: 0; background: none; font-size: 15px; border-bottom: 3px solid transparent; }
+  nav button.on { border-color: var(--c); color: var(--c); font-weight: 600; }
+  main { padding: 12px; max-width: 640px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  input, select { width: 100%; padding: 11px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; }
+  .btn { display: block; width: 100%; padding: 13px; margin-top: 10px; font-size: 16px; border: 0; border-radius: 8px; background: var(--c); color: #fff; font-weight: 600; }
+  .btn.sec { background: #e8eef4; color: var(--c); }
+  .btn:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 8px; border-bottom: 1px solid #eee; cursor: pointer; }
+  .item:hover { background: #f1f5f9; }
+  .item img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: #eee; flex: none; }
+  .item .t { font-size: 14px; line-height: 1.3; }
+  .muted { color: #666; font-size: 13px; }
+  .sel { border: 2px solid var(--c); }
+  .log div { padding: 8px 10px; border-radius: 8px; margin-top: 6px; font-size: 14px; }
+  .ok { background: #e6f4ea; color: var(--ok); }
+  .bad { background: #fce8e6; color: var(--bad); }
+  .warn { background: #fef7e0; color: #8a5300; }
+  #reader { width: 100%; margin-top: 8px; }
+  .hide { display: none !important; }
+  h3 { margin: 0 0 8px; font-size: 16px; }
+  .big { font-size: 22px; font-weight: 700; }
+  #print { display: none; }
+  @media print {
+    @page { size: 105mm 148mm; margin: 0; }
+    body { background: #fff; }
+    body > *:not(#print) { display: none !important; }
+    #print { display: block; }
+  }
+  .page { width: 105mm; height: 148mm; display: grid; page-break-after: always; overflow: hidden; }
+  .page:last-child { page-break-after: auto; }
+  .lbl { border: 0.2mm dashed #bbb; padding: 0.5mm; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; text-align: center; }
+  .lbl svg { display: block; }
+  .lbl .id { font-weight: 700; font-family: monospace; line-height: 1; margin-top: 0.5mm; }
+  .lbl .nm { line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; }
+  #preview { overflow-x: auto; }
+  #preview .page { zoom: .55; border: 1px solid #ccc; background: #fff; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<header class="row"><span>สต็อก QR</span><span style="flex:0 0 auto;font-weight:400;font-size:13px"><span id="uname"></span> <a href="#" id="logout" style="color:#fff;margin-left:8px">ออก</a></span></header>
+<div id="login" class="hide" style="position:fixed;inset:0;background:#f4f6f8;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px">
+  <div class="card" style="width:100%;max-width:340px">
+    <h3>เข้าใช้งาน สต็อก QR</h3>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="ใส่ PIN">
+    <button class="btn" id="pinbtn">เข้าสู่ระบบ</button>
+    <div class="log" id="pinlog"></div>
+  </div>
+</div>
+<nav>
+  <button data-t="in" class="on">รับเข้า</button>
+  <button data-t="pack">แพ็ค</button>
+  <button data-t="check">ตรวจ/คืน</button>
+  <button data-t="reprint">พิมพ์ซ้ำ</button>
+  <button data-t="log">ประวัติ</button>
+</nav>
+
+<main>
+  <!-- รับเข้า -->
+  <section id="t-in">
+    <div class="card">
+      <h3>1. เลือกสินค้า</h3>
+      <input id="q" placeholder="ค้นหาชื่อ / SKU / ตัวเลือก" autocomplete="off">
+      <div class="muted" id="pstat">กำลังโหลดรายการสินค้า…</div>
+      <div id="results"></div>
+      <div id="picked" class="hide"></div>
+    </div>
+    <div class="card">
+      <h3>2. จำนวนที่รับเข้า</h3>
+      <div class="row">
+        <input id="qty" type="number" min="1" max="500" value="1" inputmode="numeric">
+        <select id="per">
+          <option value="12">12 ดวง / แผ่น A6 (QR 22 มม.)</option>
+          <option value="20" selected>20 ดวง / แผ่น (QR 17 มม.)</option>
+          <option value="35">35 ดวง / แผ่น (QR 12 มม.)</option>
+          <option value="48">48 ดวง / แผ่น (QR 10 มม.)</option>
+        </select>
+      </div>
+      <input id="note" placeholder="หมายเหตุ (ไม่บังคับ) เช่น ล็อตจากซัพฯ" style="margin-top:8px">
+      <button class="btn" id="mk" disabled>สร้าง QR</button>
+      <div class="log" id="inlog"></div>
+    </div>
+  </section>
+
+  <!-- แพ็ค -->
+  <section id="t-pack" class="hide">
+    <div class="card">
+      <h3>1. เลขออเดอร์</h3>
+      <div class="row"><input id="ord" placeholder="สแกนใบปะหน้า หรือพิมพ์เลขออเดอร์"><button class="btn sec" style="flex:0 0 90px;margin:0" id="ordscan">สแกน</button></div>
+      <div class="muted">ขายหน้าร้าน ให้พิมพ์ว่า หน้าร้าน</div>
+    </div>
+    <div class="card">
+      <h3>2. สแกน QR สินค้าทุกชิ้นที่ใส่กล่อง</h3>
+      <div class="big" id="pcount">0 ชิ้น</div>
+      <input id="pman" placeholder="หรือพิมพ์รหัสชิ้น แล้วกด Enter">
+      <button class="btn" id="pstart">เปิดกล้องสแกน</button>
+      <button class="btn sec" id="pdone">จบออเดอร์นี้</button>
+      <div class="log" id="plog"></div>
+    </div>
+  </section>
+
+  <!-- ตรวจ/คืน -->
+  <section id="t-check" class="hide">
+    <div class="card">
+      <h3>สแกนเพื่อดูข้อมูล / คืนเข้าคลัง</h3>
+      <input id="cman" placeholder="รหัสชิ้น แล้วกด Enter">
+      <button class="btn" id="cstart">เปิดกล้องสแกน</button>
+      <div id="cinfo"></div>
+    </div>
+  </section>
+
+  <!-- พิมพ์ซ้ำ -->
+  <section id="t-reprint" class="hide">
+    <div class="card">
+      <h3>พิมพ์ฉลากซ้ำ</h3>
+      <div class="row"><input id="rid" placeholder="รหัสชิ้นเดียว เช่น U000123"><button class="btn sec" style="flex:0 0 90px;margin:0" id="rone">พิมพ์</button></div>
+      <div class="muted" style="margin-top:10px">หรือเลือกล็อตรับเข้าล่าสุด</div>
+      <div id="lots"></div>
+    </div>
+  </section>
+
+  <!-- ประวัติ -->
+  <section id="t-log" class="hide">
+    <div class="card">
+      <h3>ประวัติความเคลื่อนไหว</h3>
+      <div class="row"><input id="lq" placeholder="ค้นหา: รหัสชิ้น / SKU / ออเดอร์ / ชื่อ"><button class="btn sec" style="flex:0 0 80px;margin:0" id="lgo">ค้นหา</button></div>
+      <div class="log" id="loglist"></div>
+    </div>
+  </section>
+
+  <div class="card hide" id="scanbox">
+    <div class="row"><b id="scantitle">สแกน</b><button class="btn sec" style="flex:0 0 80px;margin:0" id="scanstop">ปิด</button></div>
+    <div id="reader"></div>
+    <label class="btn sec" style="text-align:center">ถ่ายรูป QR แทน (ถ้ากล้องสดใช้ไม่ได้)
+      <input type="file" accept="image/*" capture="environment" id="scanfile" class="hide">
+    </label>
+  </div>
+
+  <div class="card hide" id="printcard">
+    <div class="row"><b>ฉลากพร้อมพิมพ์</b><button class="btn sec" style="flex:0 0 80px;margin:0" id="pclose">ปิด</button></div>
+    <button class="btn" id="doprint">พิมพ์ (กระดาษ A6)</button>
+    <button class="btn sec" id="doprint2">เปิดหน้าพิมพ์ในแท็บใหม่</button>
+    <div class="muted">ตอนสั่งพิมพ์: เลือกขนาดกระดาษ A6 (105×148 มม.), ขอบ = ไม่มี, สเกล 100%</div>
+    <div id="preview"></div>
+  </div>
+</main>
+
+<div id="print"></div>
+
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbz-cGR9wiwvFmalb4NlufB0K-n0c_USBz-Ue4-IVsH-q9Or0XQU3NIcTHpUmYsBdgGD8Q/exec';
+var PIN = '';
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+var P = [], picked = null, mode = null, scanner = null, lastCode = '', lastAt = 0, packed = 0, printHTML = '';
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function run(fn) {
+  var args = [].slice.call(arguments, 1);
+  return fetch(API, { method: 'POST', body: JSON.stringify({ pin: PIN, fn: fn, args: args }) })
+    .then(function (r) { return r.json(); }, function () { throw new Error('เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต'); })
+    .then(function (j) {
+      if (!j.ok) { if (/PIN|ล็อก/.test(j.error) && fn !== 'whoami') showLogin(j.error); throw new Error(j.error); }
+      return j.data;
+    });
+}
+function showLogin(msg) {
+  $('login').classList.remove('hide'); $('pinlog').innerHTML = msg ? '<div class="bad">' + esc(msg) + '</div>' : '';
+  setTimeout(function () { $('pin').focus(); }, 100);
+}
+function doLogin() {
+  PIN = $('pin').value.trim();
+  if (!PIN) return;
+  $('pinbtn').disabled = true; $('pinlog').innerHTML = '<div class="muted">กำลังตรวจสอบ…</div>';
+  run('whoami').then(function (name) {
+    store('pin', PIN); store('uname', name);
+    $('uname').textContent = name; $('login').classList.add('hide'); $('pin').value = '';
+    loadProducts();
+  }).catch(function (e) { PIN = ''; $('pinlog').innerHTML = '<div class="bad">' + esc(e.message) + '</div>'; })
+    .then(function () { $('pinbtn').disabled = false; });
+}
+function log(el, cls, html) { var d = document.createElement('div'); d.className = cls; d.innerHTML = html; $(el).prepend(d); }
+var AC = null;
+function beep(good) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.frequency.value = good ? 1200 : 300; o.connect(g); g.connect(AC.destination);
+    g.gain.value = .15; o.start(); o.stop(AC.currentTime + (good ? .12 : .45));
+  } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate(good ? 60 : [200, 80, 200]);
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('nav button').forEach(function (b) {
+  b.onclick = function () {
+    stopScan();
+    document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    ['in', 'pack', 'check', 'reprint', 'log'].forEach(function (t) { $('t-' + t).classList.toggle('hide', t !== b.dataset.t); });
+    if (b.dataset.t === 'reprint') loadLots();
+    if (b.dataset.t === 'log') loadLog();
+  };
+});
+
+/* ---------- products ---------- */
+function loadProducts() {
+  run('getProducts').then(function (rows) { P = rows; $('pstat').textContent = 'สินค้า ' + rows.length + ' รายการ'; })
+    .catch(function (e) { $('pstat').textContent = 'โหลดไม่สำเร็จ: ' + e.message; });
+}
+$('pinbtn').onclick = doLogin;
+$('pin').onkeydown = function (e) { if (e.key === 'Enter') doLogin(); };
+$('logout').onclick = function (e) { e.preventDefault(); store('pin', null); store('uname', null); PIN = ''; $('uname').textContent = ''; showLogin(); };
+PIN = store('pin') || '';
+if (PIN) { $('uname').textContent = store('uname') || ''; loadProducts(); } else showLogin();
+$('q').oninput = function () {
+  var q = this.value.trim().toLowerCase(), out = [];
+  if (q.length >= 2) {
+    var words = q.split(/\s+/);
+    for (var i = 0; i < P.length && out.length < 30; i++) {
+      var s = (P[i][1] + ' ' + P[i][2] + ' ' + P[i][3] + ' ' + P[i][0]).toLowerCase();
+      if (words.every(function (w) { return s.indexOf(w) >= 0; })) out.push(P[i]);
+    }
+  }
+  $('results').innerHTML = out.map(function (p, i) { return itemHTML(p, 'data-i="' + i + '"'); }).join('') || (q.length >= 2 ? '<div class="muted">ไม่พบ</div>' : '');
+  $('results').querySelectorAll('.item').forEach(function (el) { el.onclick = function () { pick(out[el.dataset.i]); }; });
+};
+function itemHTML(p, attr) {
+  return '<div class="item" ' + (attr || '') + '><img src="' + esc(p[5]) + '" loading="lazy" onerror="this.style.visibility=\'hidden\'"><div class="t">' + esc(p[1]) +
+    (p[2] ? '<br><b>' + esc(p[2]) + '</b>' : '') + '<div class="muted">' + esc(p[0]) + ' · ในคลัง ' + p[4] + (p[6] ? ' · นับแล้ว' : '') + '</div></div></div>';
+}
+function pick(p) {
+  picked = p;
+  $('results').innerHTML = ''; $('q').value = '';
+  $('picked').innerHTML = itemHTML(p).replace('class="item"', 'class="item sel"');
+  $('picked').classList.remove('hide');
+  $('mk').disabled = false;
+}
+$('mk').onclick = function () {
+  var q = Number($('qty').value);
+  if (!picked || !(q >= 1 && q <= 500)) return alert('ใส่จำนวน 1-500');
+  if (q > 50 && !confirm('สร้าง ' + q + ' รหัส ใช่ไหม?')) return;
+  this.disabled = true; this.textContent = 'กำลังสร้าง…';
+  var btn = this;
+  run('receive', picked[0], q, $('note').value).then(function (r) {
+    picked[4] += q;
+    log('inlog', 'ok', '✓ รับเข้า ' + q + ' ชิ้น · ' + esc(r.labels[0].id) + (q > 1 ? ' – ' + esc(r.labels[q - 1].id) : '') + ' · ล็อต ' + esc(r.lot));
+    showLabels(r.labels);
+    $('note').value = '';
+  }).catch(function (e) { log('inlog', 'bad', esc(e.message)); })
+    .then(function () { btn.disabled = false; btn.textContent = 'สร้าง QR'; });
+};
+
+/* ---------- labels ---------- */
+function qrSVG(text, mm) {
+  var qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+  var n = qr.getModuleCount(), d = '';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ' + (n + 2) + ' ' + (n + 2) + '" width="' + mm + 'mm" height="' + mm + 'mm" shape-rendering="crispEdges"><rect x="-1" y="-1" width="' + (n + 2) + '" height="' + (n + 2) + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
+var LAYOUT = { 12: [3, 4, 22, 2.6], 20: [4, 5, 17, 2.3], 35: [5, 7, 12, 1.9], 48: [6, 8, 10, 1.6] };
+function buildPages(labels, per) {
+  var L = LAYOUT[per] || LAYOUT[20], html = '';
+  for (var i = 0; i < labels.length; i += per) {
+    html += '<div class="page" style="grid-template-columns:repeat(' + L[0] + ',1fr);grid-template-rows:repeat(' + L[1] + ',1fr)">';
+    labels.slice(i, i + per).forEach(function (x) {
+      html += '<div class="lbl">' + qrSVG(x.id, L[2]) + '<div class="id" style="font-size:' + L[3] + 'mm">' + esc(x.id) + '</div></div>';
+    });
+    html += '</div>';
+  }
+  return html;
+}
+function showLabels(labels) {
+  printHTML = buildPages(labels, Number($('per').value));
+  $('print').innerHTML = printHTML;
+  $('preview').innerHTML = printHTML;
+  $('printcard').classList.remove('hide');
+  $('printcard').scrollIntoView({ behavior: 'smooth' });
+}
+$('doprint').onclick = function () { window.print(); };
+$('doprint2').onclick = function () {
+  var w = window.open('', '_blank');
+  if (!w) return alert('เบราว์เซอร์บล็อกหน้าต่างใหม่');
+  var css = [].map.call(document.querySelectorAll('style'), function (s) { return s.outerHTML; }).join('');
+  w.document.write('<html><head><meta charset="utf-8">' + css + '<style>#print{display:block}</style></head><body><div id="print">' + printHTML + '</div><script>setTimeout(function(){print()},400)<\/script></body></html>');
+  w.document.close();
+};
+$('pclose').onclick = function () { $('printcard').classList.add('hide'); };
+
+/* ---------- scanner ---------- */
+function startScan(title, onCode) {
+  stopScan();
+  mode = onCode;
+  $('scantitle').textContent = title;
+  $('scanbox').classList.remove('hide');
+  $('scanbox').scrollIntoView({ behavior: 'smooth' });
+  scanner = new Html5Qrcode('reader');
+  scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 230, height: 230 } }, gotCode, function () {})
+    .catch(function (e) { $('reader').innerHTML = '<div class="warn" style="padding:8px">เปิดกล้องสดไม่ได้ (' + esc(e) + ') ใช้ปุ่มถ่ายรูปด้านล่างแทน</div>'; });
+}
+function stopScan() {
+  $('scanbox').classList.add('hide');
+  if (scanner) { var s = scanner; scanner = null; try { s.stop().then(function () { s.clear(); }).catch(function () {}); } catch (e) {} }
+}
+function gotCode(text) {
+  text = String(text).trim();
+  var now = Date.now();
+  if (text === lastCode && now - lastAt < 2500) return;
+  lastCode = text; lastAt = now;
+  if (mode) mode(text);
+}
+$('scanstop').onclick = stopScan;
+$('scanfile').onchange = function () {
+  var f = this.files[0]; this.value = '';
+  if (!f) return;
+  fileScanner().scanFile(f, false).then(gotCode).catch(function () { beep(false); alert('อ่าน QR จากรูปไม่ได้ ลองถ่ายใหม่ให้ชัด'); });
+};
+var _fs = null;
+function fileScanner() {
+  if (!_fs) { var d = document.createElement('div'); d.id = 'fsdiv'; d.style.display = 'none'; document.body.appendChild(d); _fs = new Html5Qrcode('fsdiv'); }
+  return _fs;
+}
+
+/* ---------- pack ---------- */
+$('ordscan').onclick = function () {
+  startScan('สแกนเลขออเดอร์', function (t) { $('ord').value = t; beep(true); stopScan(); });
+};
+function packOne(id) {
+  var ord = $('ord').value.trim();
+  if (!ord) { beep(false); return alert('ใส่เลขออเดอร์ก่อน'); }
+  run('packUnit', id, ord).then(function (r) {
+    if (r.status === 'ok') { packed++; $('pcount').textContent = packed + ' ชิ้น'; beep(true); log('plog', 'ok', '✓ ' + esc(r.id) + ' · ' + esc(r.label)); }
+    else if (r.status === 'dup') { beep(false); log('plog', 'bad', '✗ ซ้ำ! ' + esc(r.id) + ' ออกไปแล้วกับออเดอร์ ' + esc(r.order) + ' (' + esc(r.at) + ')<br>' + esc(r.label)); }
+    else { beep(false); log('plog', 'bad', '✗ ไม่พบรหัส ' + esc(r.id)); }
+  }).catch(function (e) { beep(false); log('plog', 'bad', esc(e.message)); });
+}
+$('pstart').onclick = function () { startScan('สแกนสินค้า → ' + ($('ord').value || '?'), packOne); };
+$('pman').onkeydown = function (e) { if (e.key === 'Enter' && this.value.trim()) { packOne(this.value.trim()); this.value = ''; } };
+$('pdone').onclick = function () {
+  stopScan();
+  if (packed) log('plog', 'warn', '— จบออเดอร์ ' + esc($('ord').value) + ' รวม ' + packed + ' ชิ้น —');
+  packed = 0; $('pcount').textContent = '0 ชิ้น'; $('ord').value = ''; $('ord').focus();
+};
+
+/* ---------- check / return ---------- */
+function checkOne(id) {
+  run('lookupUnit', id).then(function (r) {
+    if (r.status !== 'ok') { beep(false); $('cinfo').innerHTML = '<div class="log"><div class="bad">ไม่พบรหัส ' + esc(r.id) + '</div></div>'; return; }
+    beep(true);
+    var html = '<div class="log"><div class="' + (r.state === 'ในคลัง' ? 'ok' : 'warn') + '"><b>' + esc(r.id) + ' · ' + esc(r.state) + '</b><br>' + esc(r.label) +
+      '<br><span class="muted">' + esc(r.key) + ' · รับเข้า ' + esc(r.recv) + (r.order ? '<br>ออเดอร์ ' + esc(r.order) + ' · ' + esc(r.out) : '') + (r.note ? '<br>' + esc(r.note) : '') + '</span></div></div>';
+    if (r.state !== 'ในคลัง') html += '<button class="btn" id="cret">คืนเข้าคลัง</button>';
+    $('cinfo').innerHTML = html;
+    if ($('cret')) $('cret').onclick = function () {
+      run('returnUnit', r.id).then(function (x) { beep(x.status === 'ok'); checkOne(r.id); }).catch(function (e) { alert(e.message); });
+    };
+  }).catch(function (e) { alert(e.message); });
+}
+$('cstart').onclick = function () { startScan('สแกนเพื่อตรวจ', function (t) { stopScan(); checkOne(t); }); };
+$('cman').onkeydown = function (e) { if (e.key === 'Enter' && this.value.trim()) { checkOne(this.value.trim()); this.value = ''; } };
+
+/* ---------- log ---------- */
+function loadLog() {
+  $('loglist').innerHTML = '<div class="muted">กำลังโหลด…</div>';
+  run('getLog', $('lq').value, 200).then(function (rows) {
+    // [เวลา, การกระทำ, รหัสชิ้น, จำนวน, รหัสสต็อก, สินค้า, ออเดอร์, ล็อต, ผล, ผู้ทำ]
+    $('loglist').innerHTML = rows.map(function (r) {
+      var cls = r[8] === 'สำเร็จ' || r[1] === 'รับเข้า' ? (r[1] === 'แพ็ค' ? 'warn' : 'ok') : 'bad';
+      var q = r[1] === 'รับเข้า' ? ' +' + r[3] : (r[1] === 'แพ็ค' && r[8] === 'สำเร็จ' ? ' −1' : (r[1] === 'คืนเข้าคลัง' ? ' +1' : ''));
+      return '<div class="' + cls + '"><b>' + esc(r[1]) + q + '</b> · ' + esc(r[2]) + ' <span class="muted">' + esc(r[0]) + '</span><br>' +
+        esc(r[5]) + '<br><span class="muted">' + esc(r[4]) + (r[6] ? ' · ออเดอร์ ' + esc(r[6]) : '') + (r[8] && r[8] !== 'สำเร็จ' ? ' · ' + esc(r[8]) : '') + (r[9] ? ' · ' + esc(r[9]) : '') + '</span></div>';
+    }).join('') || '<div class="muted">ไม่มีรายการ</div>';
+  }).catch(function (e) { $('loglist').innerHTML = esc(e.message); });
+}
+$('lgo').onclick = loadLog;
+$('lq').onkeydown = function (e) { if (e.key === 'Enter') loadLog(); };
+
+/* ---------- reprint ---------- */
+function loadLots() {
+  $('lots').innerHTML = '<div class="muted">กำลังโหลด…</div>';
+  run('getLots').then(function (lots) {
+    $('lots').innerHTML = lots.map(function (l, i) { return '<div class="item" data-i="' + i + '"><div class="t"><b>' + esc(l.lot) + '</b> · ' + l.n + ' ชิ้น<br><span class="muted">' + esc(l.label) + '</span></div></div>'; }).join('') || '<div class="muted">ยังไม่มีล็อต</div>';
+    $('lots').querySelectorAll('.item').forEach(function (el) {
+      el.onclick = function () { run('getLotLabels', lots[el.dataset.i].lot).then(showLabels).catch(function (e) { alert(e.message); }); };
+    });
+  }).catch(function (e) { $('lots').innerHTML = esc(e.message); });
+}
+$('rone').onclick = function () {
+  var id = $('rid').value.trim(); if (!id) return;
+  run('getUnitLabel', id).then(showLabels).catch(function (e) { alert(e.message); });
+};
+</script>
+</body>
+</html>
