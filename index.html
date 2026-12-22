@@ -136,6 +136,7 @@
 
   <div class="card hide" id="scanbox">
     <div class="row"><b id="scantitle">สแกน</b><button class="btn sec" style="flex:0 0 80px;margin:0" id="scanstop">ปิด</button></div>
+    <div class="log" id="scanres"><div class="muted">เล็งกล้องไปที่ QR ห่างประมาณ 10–15 ซม.</div></div>
     <div id="reader"></div>
     <label class="btn sec" style="text-align:center">ถ่ายรูป QR แทน (ถ้ากล้องสดใช้ไม่ได้)
       <input type="file" accept="image/*" capture="environment" id="scanfile" class="hide">
@@ -145,8 +146,8 @@
   <div class="card hide" id="printcard">
     <div class="row"><b>ฉลากพร้อมพิมพ์</b><button class="btn sec" style="flex:0 0 80px;margin:0" id="pclose">ปิด</button></div>
     <select id="per" style="margin-top:10px">
-      <option value="35">35 ดวง / แผ่น A6 (QR 12 มม.)</option>
-      <option value="48">48 ดวง / แผ่น A6 (QR 10 มม.)</option>
+      <option value="35">35 ดวง / แผ่น A6 (QR 16 มม.)</option>
+      <option value="48">48 ดวง / แผ่น A6 (QR 13 มม.)</option>
     </select>
     <button class="btn" id="doprint">พิมพ์ (เปิดไฟล์ PDF ขนาด A6)</button>
     <button class="btn sec" id="dopdf">ดาวน์โหลด PDF</button>
@@ -268,13 +269,13 @@ function qrSVG(text, mm) {
   for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ' + (n + 2) + ' ' + (n + 2) + '" width="' + mm + 'mm" height="' + mm + 'mm" shape-rendering="crispEdges"><rect x="-1" y="-1" width="' + (n + 2) + '" height="' + (n + 2) + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
 }
-var LAYOUT = { 35: [5, 7, 12, 1.9], 48: [6, 8, 10, 1.6] };
+var LAYOUT = { 35: [5, 7, 16], 48: [6, 8, 13] };
 function buildPages(labels, per) {
   var L = LAYOUT[per] || LAYOUT[35], html = '';
   for (var i = 0; i < labels.length; i += per) {
     html += '<div class="page" style="grid-template-columns:repeat(' + L[0] + ',1fr);grid-template-rows:repeat(' + L[1] + ',1fr)">';
     labels.slice(i, i + per).forEach(function (x) {
-      html += '<div class="lbl">' + qrSVG(x.id, L[2]) + '<div class="id" style="font-size:' + L[3] + 'mm">' + esc(x.id) + '</div></div>';
+      html += '<div class="lbl">' + qrSVG(x.id, L[2]) + '</div>';
     });
     html += '</div>';
   }
@@ -306,11 +307,9 @@ function makePDF(labels, per) {
     var c = k % cols, r = Math.floor(k / cols);
     var qr = qrcode(0, 'M'); qr.addData(x.id); qr.make();
     var n = qr.getModuleCount(), m = L[2] / n;
-    var x0 = c * cw + (cw - L[2]) / 2, y0 = r * ch + (ch - L[2] - L[3] - 0.8) / 2;
+    var x0 = c * cw + (cw - L[2]) / 2, y0 = r * ch + (ch - L[2]) / 2;
     doc.setFillColor(0, 0, 0);
     for (var rr = 0; rr < n; rr++) for (var cc = 0; cc < n; cc++) if (qr.isDark(rr, cc)) doc.rect(x0 + cc * m, y0 + rr * m, m + 0.02, m + 0.02, 'F');
-    doc.setFont('courier', 'bold'); doc.setFontSize(L[3] * 2.835); doc.setTextColor(0);
-    doc.text(x.id, c * cw + cw / 2, y0 + L[2] + 0.6 + L[3] * 0.75, { align: 'center' });
   });
   return doc;
 }
@@ -326,14 +325,21 @@ $('dopdf').onclick = function () { if (lastLabels.length) makePDF(lastLabels, pe
 $('pclose').onclick = function () { $('printcard').classList.add('hide'); };
 
 /* ---------- scanner ---------- */
+var QRCFG = { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
+function flash(cls, html) { $('scanres').innerHTML = '<div class="' + cls + '">' + html + '</div>'; }
 function startScan(title, onCode) {
   stopScan();
   mode = onCode;
   $('scantitle').textContent = title;
   $('scanbox').classList.remove('hide');
   $('scanbox').scrollIntoView({ behavior: 'smooth' });
-  scanner = new Html5Qrcode('reader');
-  scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 230, height: 230 } }, gotCode, function () {})
+  flash('muted', 'เล็งกล้องไปที่ QR ห่างประมาณ 10–15 ซม.');
+  scanner = new Html5Qrcode('reader', QRCFG);
+  scanner.start({ facingMode: 'environment' }, {
+    fps: 15,
+    qrbox: function (w, h) { var s = Math.floor(Math.min(w, h) * 0.75); return { width: s, height: s }; },
+    videoConstraints: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, advanced: [{ focusMode: 'continuous' }] }
+  }, gotCode, function () {})
     .catch(function (e) { $('reader').innerHTML = '<div class="warn" style="padding:8px">เปิดกล้องสดไม่ได้ (' + esc(e) + ') ใช้ปุ่มถ่ายรูปด้านล่างแทน</div>'; });
 }
 function stopScan() {
@@ -345,6 +351,7 @@ function gotCode(text) {
   var now = Date.now();
   if (text === lastCode && now - lastAt < 2500) return;
   lastCode = text; lastAt = now;
+  flash('warn', 'อ่านได้ <b>' + esc(text) + '</b> กำลังบันทึก…');
   if (mode) mode(text);
 }
 $('scanstop').onclick = stopScan;
@@ -355,19 +362,21 @@ $('scanfile').onchange = function () {
 };
 var _fs = null;
 function fileScanner() {
-  if (!_fs) { var d = document.createElement('div'); d.id = 'fsdiv'; d.style.display = 'none'; document.body.appendChild(d); _fs = new Html5Qrcode('fsdiv'); }
+  if (!_fs) { var d = document.createElement('div'); d.id = 'fsdiv'; d.style.display = 'none'; document.body.appendChild(d); _fs = new Html5Qrcode('fsdiv', QRCFG); }
   return _fs;
 }
 
 /* ---------- pack ---------- */
 function packOne(id) {
   run('packUnit', id, '').then(function (r) {
-    if (r.status === 'ok') { packed++; $('pcount').textContent = packed + ' ชิ้น'; beep(true); log('plog', 'ok', '✓ ' + esc(r.id) + ' · ' + esc(r.label)); }
-    else if (r.status === 'dup') { beep(false); log('plog', 'bad', '✗ ซ้ำ! ' + esc(r.id) + ' ถูกสแกนออกไปแล้ว (' + esc(r.at) + (r.order ? ' · ออเดอร์ ' + esc(r.order) : '') + ')<br>' + esc(r.label)); }
-    else { beep(false); log('plog', 'bad', '✗ ไม่พบรหัส ' + esc(r.id)); }
-  }).catch(function (e) { beep(false); log('plog', 'bad', esc(e.message)); });
+    var m;
+    if (r.status === 'ok') { packed++; $('pcount').textContent = packed + ' ชิ้น'; $('scantitle').textContent = 'สแกนออก · ' + packed + ' ชิ้น'; beep(true); m = ['ok', '✓ ' + esc(r.id) + ' · ' + esc(r.label)]; }
+    else if (r.status === 'dup') { beep(false); m = ['bad', '✗ ซ้ำ! ' + esc(r.id) + ' ถูกสแกนออกไปแล้ว (' + esc(r.at) + (r.order ? ' · ออเดอร์ ' + esc(r.order) : '') + ')<br>' + esc(r.label)]; }
+    else { beep(false); m = ['bad', '✗ ไม่พบรหัส ' + esc(r.id)]; }
+    flash(m[0], m[1]); log('plog', m[0], m[1]);
+  }).catch(function (e) { beep(false); flash('bad', esc(e.message)); log('plog', 'bad', esc(e.message)); });
 }
-$('pstart').onclick = function () { startScan('สแกนสินค้าออก', packOne); };
+$('pstart').onclick = function () { startScan('สแกนออก · ' + packed + ' ชิ้น', packOne); };
 $('pman').onkeydown = function (e) { if (e.key === 'Enter' && this.value.trim()) { packOne(this.value.trim()); this.value = ''; } };
 $('pdone').onclick = function () {
   stopScan();
